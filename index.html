@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Code Reviewer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #7c3aed;
+    }
+
+    header p {
+      color: #94a3b8;
+      margin-top: 0.4rem;
+      font-size: 0.95rem;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 860px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    label {
+      font-size: 0.85rem;
+      color: #94a3b8;
+      margin-bottom: 0.4rem;
+      display: block;
+    }
+
+    textarea {
+      width: 100%;
+      height: 280px;
+      background: #1e2130;
+      border: 1px solid #2d3148;
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-family: 'Cascadia Code', 'Fira Code', monospace;
+      font-size: 0.88rem;
+      padding: 1rem;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.2s;
+      line-height: 1.6;
+    }
+
+    textarea:focus { border-color: #7c3aed; }
+
+    .controls {
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    button {
+      padding: 0.6rem 1.4rem;
+      border-radius: 6px;
+      border: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    button:hover { opacity: 0.85; }
+
+    #btn-review {
+      background: #7c3aed;
+      color: #fff;
+    }
+
+    #btn-clear {
+      background: #2d3148;
+      color: #94a3b8;
+    }
+
+    #btn-example {
+      background: #1e2130;
+      color: #7c3aed;
+      border: 1px solid #7c3aed;
+    }
+
+    .results {
+      background: #1e2130;
+      border: 1px solid #2d3148;
+      border-radius: 8px;
+      padding: 1.25rem;
+      min-height: 120px;
+    }
+
+    .results h2 {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin-bottom: 1rem;
+    }
+
+    .empty {
+      color: #475569;
+      font-size: 0.9rem;
+      font-style: italic;
+    }
+
+    .suggestion {
+      display: flex;
+      gap: 0.75rem;
+      align-items: flex-start;
+      padding: 0.65rem 0.75rem;
+      border-radius: 6px;
+      margin-bottom: 0.5rem;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+
+    .suggestion.warn {
+      background: #2a1f3d;
+      border-left: 3px solid #7c3aed;
+    }
+
+    .suggestion.error {
+      background: #2a1a1a;
+      border-left: 3px solid #ef4444;
+    }
+
+    .suggestion.info {
+      background: #1a2535;
+      border-left: 3px solid #3b82f6;
+    }
+
+    .tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.15rem 0.45rem;
+      border-radius: 4px;
+      white-space: nowrap;
+      margin-top: 0.1rem;
+    }
+
+    .tag.logging  { background: #7c3aed33; color: #a78bfa; }
+    .tag.length   { background: #ef444433; color: #fca5a5; }
+    .tag.docstring{ background: #3b82f633; color: #93c5fd; }
+    .tag.syntax   { background: #f9731633; color: #fdba74; }
+
+    .success {
+      color: #4ade80;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .badge {
+      display: inline-block;
+      background: #2d3148;
+      color: #94a3b8;
+      font-size: 0.78rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      margin-left: auto;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>AI Code Reviewer</h1>
+  <p>Paste Python code below and get instant rule-based feedback.</p>
+  <p style="margin-top:0.5rem; font-size:0.8rem; color:#64748b;">Developed by Eric Kaboss Niringiyimana</p>
+</header>
+
+<div class="container">
+  <div>
+    <label for="code-input">Python code snippet</label>
+    <textarea id="code-input" spellcheck="false" placeholder="# paste your Python code here..."></textarea>
+  </div>
+
+  <div class="controls">
+    <button id="btn-review">Review Code</button>
+    <button id="btn-example">Load Example</button>
+    <button id="btn-clear">Clear</button>
+    <span class="badge" id="line-count">0 lines</span>
+  </div>
+
+  <div class="results">
+    <h2>Review Results</h2>
+    <div id="output"><span class="empty">Results will appear here after review.</span></div>
+  </div>
+</div>
+
+<script>
+  const EXAMPLE = `class DataProcessor:
+    def process(self, data):
+        result = []
+        for item in data:
+            if item > 0:
+                result.append(item * 2)
+            else:
+                result.append(0)
+        print("Processing complete")
+        print(f"Items processed: {len(result)}")
+        return result
+
+def helper(x, y, z):
+    a = x + y
+    b = y + z
+    c = a * b
+    d = c - x
+    e = d / (z + 1)
+    f = e ** 2
+    g = f + a
+    h = g - b
+    i = h * c
+    j = i + d
+    k = j - e
+    l = k * f
+    m = l + g
+    n = m - h
+    o = n * i
+    p = o + j
+    q = p - k
+    r = q * l
+    return r`;
+
+  const textarea = document.getElementById('code-input');
+  const output   = document.getElementById('output');
+  const lineCount = document.getElementById('line-count');
+
+  textarea.addEventListener('input', () => {
+    const lines = textarea.value.split('\n').length;
+    lineCount.textContent = `${lines} line${lines !== 1 ? 's' : ''}`;
+  });
+
+  document.getElementById('btn-example').addEventListener('click', () => {
+    textarea.value = EXAMPLE;
+    textarea.dispatchEvent(new Event('input'));
+  });
+
+  document.getElementById('btn-clear').addEventListener('click', () => {
+    textarea.value = '';
+    output.innerHTML = '<span class="empty">Results will appear here after review.</span>';
+    lineCount.textContent = '0 lines';
+  });
+
+  document.getElementById('btn-review').addEventListener('click', () => {
+    const source = textarea.value.trim();
+    if (!source) {
+      output.innerHTML = '<span class="empty">No code provided.</span>';
+      return;
+    }
+    const suggestions = analyze(source);
+    render(suggestions);
+  });
+
+  // ── Rules ──────────────────────────────────────────────────────────────────
+
+  function checkPrintStatements(lines) {
+    const results = [];
+    lines.forEach((line, i) => {
+      if (/^\s*print\s*\(/.test(line)) {
+        results.push({
+          line: i + 1,
+          type: 'warn',
+          tag: 'logging',
+          label: 'LOGGING',
+          message: `Avoid <code>print()</code> for logging. Use the <code>logging</code> module instead.`
+        });
+      }
+    });
+    return results;
+  }
+
+  function checkLongFunctions(source, maxLines = 20) {
+    const results = [];
+    // Match def / async def blocks by indentation heuristic
+    const lines = source.split('\n');
+    const defPattern = /^(\s*)(async\s+)?def\s+(\w+)\s*\(/;
+
+    lines.forEach((line, i) => {
+      const match = line.match(defPattern);
+      if (!match) return;
+
+      const indent = match[1].length;
+      const name   = match[3];
+      let end = i + 1;
+
+      while (end < lines.length) {
+        const l = lines[end];
+        // blank lines are fine inside a function
+        if (l.trim() === '') { end++; continue; }
+        const currentIndent = l.match(/^(\s*)/)[1].length;
+        if (currentIndent <= indent && end > i + 1) break;
+        end++;
+      }
+
+      const length = end - i;
+      if (length > maxLines) {
+        results.push({
+          line: i + 1,
+          type: 'error',
+          tag: 'length',
+          label: 'LENGTH',
+          message: `Function <code>${name}</code> is ${length} lines long. Consider splitting it (max ${maxLines} lines).`
+        });
+      }
+    });
+    return results;
+  }
+
+  function checkMissingDocstrings(source) {
+    const results = [];
+    const lines = source.split('\n');
+    const defPattern = /^(\s*)(class\s+(\w+)|(?:async\s+)?def\s+(\w+))\s*[:(]/;
+
+    lines.forEach((line, i) => {
+      const match = line.match(defPattern);
+      if (!match) return;
+
+      const isClass = /class\s+/.test(match[2]);
+      const name    = match[3] || match[4];
+      const kind    = isClass ? 'Class' : 'Function';
+
+      // Look at the next non-empty line
+      let next = i + 1;
+      while (next < lines.length && lines[next].trim() === '') next++;
+
+      const nextLine = (lines[next] || '').trim();
+      const hasDocstring = nextLine.startsWith('"""') || nextLine.startsWith("'''");
+
+      if (!hasDocstring) {
+        results.push({
+          line: i + 1,
+          type: 'info',
+          tag: 'docstring',
+          label: 'DOCSTRING',
+          message: `${kind} <code>${name}</code> is missing a docstring.`
+        });
+      }
+    });
+    return results;
+  }
+
+  function analyze(source) {
+    const lines = source.split('\n');
+    return [
+      ...checkPrintStatements(lines),
+      ...checkLongFunctions(source),
+      ...checkMissingDocstrings(source),
+    ].sort((a, b) => a.line - b.line);
+  }
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+
+  function render(suggestions) {
+    if (suggestions.length === 0) {
+      output.innerHTML = '<span class="success">✓ No issues found. Looks good!</span>';
+      return;
+    }
+
+    output.innerHTML = suggestions.map(s => `
+      <div class="suggestion ${s.type}">
+        <span class="tag ${s.tag}">${s.label}</span>
+        <span><strong>Line ${s.line}:</strong> ${s.message}</span>
+      </div>
+    `).join('');
+  }
+</script>
+</body>
+</html>
